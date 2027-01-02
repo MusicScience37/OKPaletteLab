@@ -30,8 +30,8 @@ RUN apt-get update && \
     update-locale LANG=en_US.UTF-8
 ENV LANG=en_US.UTF-8
 
-# Prepare poetry for $USERNAME user.
+# Prepare uv for $USERNAME user.
 USER $USERNAME
 WORKDIR /home/$USERNAME
 ENV PATH="/home/$USERNAME/.local/bin:$PATH"
-RUN pipx install poetry
+RUN pipx install uv

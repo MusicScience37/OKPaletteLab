@@ -7,25 +7,30 @@ include:
   - template: Security/SAST.gitlab-ci.yml
   - template: Security/Secret-Detection.gitlab-ci.yml
 
-pre-commit:
-  stage: test
-  needs: []
+.uv-base:
   image: musicscience37/pipenv:noble
   variables:
-    POETRY_CACHE_DIR: ${CI_PROJECT_DIR}/.poetry-cache
-    PYTHON_VERSION: 3.13
-  script:
-    - poetry config virtualenvs.in-project true
-    - poetry env use $PYTHON_VERSION
-    - poetry install
-    - poetry run pre-commit run --all-files
+    UV_PYTHON: "3.13"
+    UV_CACHE_DIR: ${CI_PROJECT_DIR}/.uv-cache
+    UV_LINK_MODE: copy
+  before_script:
+    - uv sync --locked
+  after_script:
+    - uv cache prune --ci
   cache:
-    - key:
-        prefix: poetry-linux-$PYTHON_VERSION
-        files:
-          - poetry.lock
-      paths:
-        - .poetry-cache
+    key:
+      prefix: uv-linux-${UV_PYTHON}
+      files:
+        - uv.lock
+    paths:
+      - .uv-cache
+
+pre-commit:
+  extends: .uv-base
+  stage: test
+  needs: []
+  script:
+    - uv run pre-commit run --all-files
   interruptible: true
 
 spell check:
@@ -48,43 +53,28 @@ spell check:
   interruptible: true
 
 test:
+  extends: .uv-base
   stage: test
   needs: []
-  image: musicscience37/pipenv:noble
-  variables:
-    POETRY_CACHE_DIR: ${CI_PROJECT_DIR}/.poetry-cache
   parallel:
     matrix:
-      - PYTHON_VERSION:
+      - UV_PYTHON:
           - "3.12"
           - "3.13"
           - "3.14"
   script:
-    - poetry config virtualenvs.in-project true
-    - poetry env use $PYTHON_VERSION
-    - poetry install
-    - poetry run playwright install --only-shell --with-deps chromium
-    - poetry run plotly_get_chrome -y
-    - poetry run pytest tests
-  cache:
-    - key:
-        prefix: poetry-linux-$PYTHON_VERSION
-        files:
-          - poetry.lock
-      paths:
-        - .poetry-cache
+    - uv run playwright install --only-shell --with-deps chromium
+    - uv run plotly_get_chrome -y
+    - uv run pytest tests
   artifacts:
     paths:
       - tests/**/*.png
   interruptible: true
 
 build document:
+  extends: .uv-base
   stage: test
   needs: []
-  image: musicscience37/pipenv:noble
-  variables:
-    POETRY_CACHE_DIR: ${CI_PROJECT_DIR}/.poetry-cache
-    PYTHON_VERSION: 3.13
   rules:
     - if: $CI_COMMIT_TAG =~ /^v/
       variables:
@@ -93,24 +83,14 @@ build document:
       variables:
         PROJECT_VERSION: dev
   script:
-    - poetry config virtualenvs.in-project true
-    - poetry env use $PYTHON_VERSION
-    - poetry install
     - ./docs/update_apidoc.sh
-    - poetry run sphinx-build -b html -W -q docs/source docs/build  --doctree-dir docs/doctrees
+    - uv run sphinx-build -b html -W -q docs/source docs/build  --doctree-dir docs/doctrees
     - cp docs/version_switcher_config.json docs/build/
     - mkdir -p docs/build/assets
     - cp docs/icon/*.png docs/build/assets/
     - cp docs/icon/*.svg docs/build/assets/
     - cp docs/icon/icon.ico docs/build/favicon.ico
     - cp docs/images/* docs/build/assets/
-  cache:
-    - key:
-        prefix: poetry-linux-$PYTHON_VERSION
-        files:
-          - poetry.lock
-      paths:
-        - .poetry-cache
   artifacts:
     paths:
       - docs/build
@@ -147,15 +127,16 @@ pages release:
     expire_in: never
 
 publish-package:
+  extends: .uv-base
   stage: deploy
   needs: []
-  image: musicscience37/pipenv:noble
   rules:
     - if: $CI_COMMIT_TAG =~ /^v/
+  variables:
+    UV_PUBLISH_TOKEN: ${PYPI_TOKEN}
   script:
-    - poetry build
-    - poetry config pypi-token.pypi ${PYPI_TOKEN}
-    - poetry publish
+    - uv build
+    - uv publish
 
 release:
   image: registry.gitlab.com/gitlab-org/release-cli:latest

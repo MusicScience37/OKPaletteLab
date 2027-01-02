@@ -1,5 +1,7 @@
 {
   "build": { "dockerfile": "Dockerfile" },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/OKPaletteLab,type=bind",
+  "workspaceFolder": "/workspaces/OKPaletteLab",
   "mounts": [
     {
       "type": "volume",
@@ -9,7 +11,8 @@
   ],
   "containerEnv": {
     "SHELL": "/bin/bash",
-    "POETRY_CACHE_DIR": "/cache_volume/poetry/"
+    "UV_CACHE_DIR": "/cache_volume/uv/",
+    "UV_LINK_MODE": "copy"
   },
   "customizations": {
     "vscode": {
